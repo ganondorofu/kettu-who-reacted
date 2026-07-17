@@ -1,0 +1,12 @@
+{
+  "name": "WhoReacted",
+  "description": "Shows who reacted to a message directly under the reactions, no tapping needed",
+  "authors": [
+    {
+      "name": "56"
+    }
+  ],
+  "main": "index.js",
+  "hash": "6D1020157FDE8547186D96EECC94E11986877E70297E517B403EE377331FB2D5",
+  "vendetta": {}
+}

@@ -1,0 +1,13 @@
+{
+  "name": "kettu-who-reacted",
+  "version": "1.0.0",
+  "description": "Kettu plugin: shows who reacted to a message under the reactions",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  },
+  "license": "MIT"
+}
