@@ -10,7 +10,11 @@ A [Kettu](https://github.com/C0C0B01/Kettu) plugin inspired by Vencord's [WhoRea
 
 ## Status: unverified on-device
 
-Both the reaction-row component name and the reactor-fetch API name are best-effort guesses tried in sequence with fallbacks — none of this has been confirmed against a live Discord build yet. Run **`/wrdebug`** in any channel to see which candidates matched (or didn't) and report back what it says so the right ones can be pinned down, the same way [kettu-user-voice-show](https://github.com/ganondorofu/kettu-user-voice-show) was debugged into working.
+Both the reaction-row component name and the reactor-fetch API name are best-effort guesses tried in sequence with fallbacks — none of this has been confirmed against a live Discord build yet.
+
+To pin down the real names *without guessing*, run **`/wrsniff [filter]`** after viewing a message with reactions — it patches the raw JSX-runtime `jsx`/`jsxs` functions (the same primitive `onJsxCreate` is built on) to record every distinct component name actually rendered, no react-devtools connection needed. Try `/wrsniff react` or `/wrsniff pill` or `/wrsniff emoji` (or no filter for everything seen) to find the real reaction-row component name. This is the same technique that successfully nailed down the right target in [kettu-user-voice-show](https://github.com/ganondorofu/kettu-user-voice-show) after guessing several plausible names failed.
+
+Run **`/wrdebug`** to see which of the guessed candidates matched (or didn't) and whether names were fetched successfully.
 
 ## Building
 

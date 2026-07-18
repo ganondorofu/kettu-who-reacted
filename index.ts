@@ -25,6 +25,39 @@ function debug(msg: string) {
 }
 
 let unregisterDebugCommand: (() => void) | null = null;
+let unregisterSniffCommand: (() => void) | null = null;
+
+// A from-scratch, no-guessing way to find real component names: patch the
+// raw JSX-runtime `jsx`/`jsxs` functions (the same low-level primitive
+// `window.bunny.api.react.jsx.onJsxCreate` is built on) to record every
+// distinct component name actually rendered, then query the results with
+// `/wrsniff <filter>`. This is what actually nailed down the right target in
+// this project's sibling plugin (kettu-user-voice-show) after guessing
+// several plausible names failed — so it's used here from the start instead
+// of guessing first and debugging later.
+const seenComponentNames = new Set<string>();
+let unpatchSniffer: (() => void) | null = null;
+
+function patchComponentSniffer() {
+    const jsxRuntime = vendetta.metro.findByProps("jsx", "jsxs");
+    if (!jsxRuntime) {
+        debug("jsx runtime (findByProps('jsx','jsxs')) NOT found — /wrsniff unavailable");
+        return;
+    }
+    const record = (args: any[]) => {
+        const Component = args[0];
+        const name = typeof Component === "function" ? Component.name
+            : typeof Component === "string" ? `<${Component}>`
+                : undefined;
+        if (name) seenComponentNames.add(name);
+    };
+    const unpatchJsx = typeof jsxRuntime.jsx === "function" ? vendetta.patcher.after("jsx", jsxRuntime, record) : null;
+    const unpatchJsxs = typeof jsxRuntime.jsxs === "function" ? vendetta.patcher.after("jsxs", jsxRuntime, record) : null;
+    if (!unpatchJsx && !unpatchJsxs) return;
+    debug("component sniffer active — view a message with reactions, then run /wrsniff <filter>");
+    unpatchSniffer = () => { unpatchJsx?.(); unpatchJsxs?.(); };
+}
+
 function registerDebugCommand() {
     const messageUtil = vendetta.metro.findByProps("sendBotMessage");
     if (!messageUtil?.sendBotMessage || typeof vendetta.commands?.registerCommand !== "function") return;
@@ -35,6 +68,20 @@ function registerDebugCommand() {
         execute(_args: any[], ctx: any) {
             const body = debugLog.length ? debugLog.join("\n") : "(no debug entries yet)";
             messageUtil.sendBotMessage(ctx.channel.id, `WhoReacted v${PLUGIN_VERSION}\n${body}`);
+        },
+    });
+
+    unregisterSniffCommand = vendetta.commands.registerCommand({
+        name: "wrsniff",
+        description: "List rendered React component names matching a filter (case-insensitive substring)",
+        options: [{ name: "filter", type: 3 /* STRING */, description: "e.g. react, emoji, pill", required: false }],
+        execute(args: any[], ctx: any) {
+            const filter = (args[0]?.value ?? "").toString().toLowerCase();
+            const names = [...seenComponentNames].filter(n => !filter || n.toLowerCase().includes(filter)).sort();
+            const body = names.length
+                ? `${names.length} match(es) out of ${seenComponentNames.size} seen:\n${names.join(", ")}`
+                : `No matches out of ${seenComponentNames.size} component names seen so far. View a message with reactions first, then retry.`;
+            messageUtil.sendBotMessage(ctx.channel.id, `WhoReacted v${PLUGIN_VERSION} — /wrsniff ${filter || "(all)"}\n${body}`);
         },
     });
 }
@@ -201,6 +248,13 @@ function onLoad() {
     }
 
     try {
+        patchComponentSniffer();
+    } catch (e) {
+        logger?.error("[WhoReacted] failed to patch component sniffer:", e);
+        debug(`sniffer patch threw: ${e}`);
+    }
+
+    try {
         registerDebugCommand();
     } catch (e) {
         logger?.error("[WhoReacted] failed to register /wrdebug:", e);
@@ -210,7 +264,12 @@ function onLoad() {
 function onUnload() {
     unpatchers.splice(0).forEach(u => u());
     reactorCache.clear();
+    unpatchSniffer?.();
+    unpatchSniffer = null;
+    seenComponentNames.clear();
     unregisterDebugCommand?.();
     unregisterDebugCommand = null;
+    unregisterSniffCommand?.();
+    unregisterSniffCommand = null;
     debugLog.length = 0;
 }
